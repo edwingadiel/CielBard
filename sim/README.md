@@ -145,13 +145,38 @@ Vamp Fatale parses in `bard-analysis/output/killtime/killtime.csv`, banded by ki
 and writes a markdown report with the residuals and the per-action count comparison. It
 never edits `sim/data/stats.json`; `--write-scalar` emits `sim/output/stats.override.json`
 beside the report, for you to copy in deliberately. The checked-in report was fitted over
-seeds 1-150 at `potency_to_damage 132.4016` (from the uncalibrated 100.0), residual mean
-0.99 %, max 2.73 %. **That fit predates the Patch 7.5 potency corrections** (Apex
-140-700, Blast Arrow 700, Resonant Arrow 640), which raise single-target potency by
-about 1.9 % on the 510 s seed-1 reference fight (100408 -> 102310), so it has to be
-re-run before the
-scalar or any DPS number taken from it is quoted again. Regenerating overwrites everything above the `# Analysis` marker, so
+seeds 1-150 at `potency_to_damage 128.5594` (from the uncalibrated 100.0) on the Patch 7.5
+potencies, residual mean 0.98 %, max 2.85 %. `sim/data/stats.json` still ships 100.0.
+Regenerating overwrites everything above the `# Analysis` marker, so
 re-append the hand-written analysis afterwards - the report says so at the marker.
+
+### Resolve button presses instead of the engine's decisions
+
+```
+python -m sim.manual --trace presses.json --json fixture.json
+python -m sim.manual --random 40 --seconds 90 --seed 1 --out fixtures/
+```
+
+`sim/manual.py` keeps every game rule and never starts the Lua engine: a person's (or
+another program's) presses go in, and each comes back accepted or refused with a reason.
+It exists so that the CielRaid trainer's C# Bard model can be checked against this one.
+Feeding an engine-driven fight's own presses back through it reproduces that fight exactly
+(`tests/test_manual.py`).
+
+A trace names abilities by their `actions.json` key and times in integer microseconds:
+
+```json
+{"schemaVersion": 1, "seed": 1, "endUs": 60000000, "downtime": [[20000000, 30000000]],
+ "presses": [{"tUs": 0, "key": "Stormbite"}, {"tUs": 700000, "key": "WanderersMinuet"}]}
+```
+
+Optional fields are `pingMs`, `tickOffsetUs`, `outOfRange` (attacks refused, DoTs keep
+ticking), `queue` (false when the caller does its own queueing) and `usePotion`. The
+fixture holds the state after every press, every hit, and the proc rolls in the order they
+were used. Replay those rolls: a shared seed means nothing to another language's generator.
+
+Refusals the engine never provokes, and which therefore live here rather than in
+`core.py`: an attack with no target or out of range, and Radiant Finale with no coda.
 
 ### Repository output policy
 
@@ -161,8 +186,8 @@ there and they are versioned differently.
 **Versioned (canonical evidence).** A file a reviewer reads, cites, or diffs between
 releases. Each carries its own generation stamp, and a report generated before a
 potency or engine change carries a staleness banner at the top until it is re-run -
-`sweep_apex.md`, `empyreal_report.md`, `pp_ironjaws_report.md` and `FINDINGS.md` all
-predate the Patch 7.5 corrections and say so:
+`empyreal_report.md` and `pp_ironjaws_report.md` predate the Patch 7.5 corrections and
+say so:
 
 - every `.md` report - `calibration.md`, `sweep_apex.md`, `empyreal_report.md`,
   `pp_ironjaws_report.md`, `FINDINGS.md`;
@@ -338,8 +363,8 @@ Items 13 and 14 of the corrections (song allocation, Apex placement) are engine
 configuration, not simulator mechanics: the simulator never edits `CielBard/`, so they are
 sweep inputs. Items 16-18 are open investigations and are deliberately not implemented.
 The generated head of `sim/output/calibration.md` was re-run after this pass
-(`potency_to_damage 132.4016`); the hand-written analysis below its `# Analysis` marker
-was measured on the previous 136.7979 scale and carries a notice saying so.
+(`potency_to_damage 128.5594`); most of the hand-written analysis below its `# Analysis`
+marker was measured on the previous 132.4016 scale, and its preamble says so.
 
 ## Known mechanic mismatches
 
