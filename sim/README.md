@@ -155,6 +155,7 @@ re-append the hand-written analysis afterwards - the report says so at the marke
 ```
 python -m sim.manual --trace presses.json --json fixture.json
 python -m sim.manual --random 40 --seconds 90 --seed 1 --out fixtures/
+python -m sim.manual --engine 5 --seconds 300 --no-queue --out fixtures/
 ```
 
 `sim/manual.py` keeps every game rule and never starts the Lua engine: a person's (or

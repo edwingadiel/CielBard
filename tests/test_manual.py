@@ -221,6 +221,14 @@ class TestFixtures(unittest.TestCase):
         ticks = [hit["tUs"] for hit in document["hits"] if hit["source"] == "dot"]
         self.assertEqual(ticks[0], document["tickOffsetUs"])
 
+    def test_engine_fixture_without_a_queue_is_playable(self) -> None:
+        document = manual._engine_fixture(1, 150.0, TABLES, queue=False)
+        accepted = [step for step in document["steps"] if step["accepted"]]
+        self.assertGreater(len(accepted), 0.98 * len(document["steps"]))
+        self.assertTrue(all(step["executesUs"] == step["tUs"] for step in accepted))
+        self.assertLessEqual({"ApexArrow", "BlastArrow", "ArmysPaeon", "RadiantEncore"},
+                             {step["key"] for step in accepted})
+
     def test_trace_errors_name_the_field(self) -> None:
         good = {"schemaVersion": 1, "endUs": 10 * S, "presses": []}
         for change, expected in (

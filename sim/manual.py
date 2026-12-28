@@ -2,6 +2,7 @@
 
     python -m sim.manual --trace presses.json --json fixture.json
     python -m sim.manual --random 40 --seconds 90 --seed 1 --out fixtures/
+    python -m sim.manual --engine 5 --seconds 300 --no-queue --out fixtures/
 
 :class:`~sim.core.Simulation` normally asks the shipped Lua engine what to press on every
 pulse.  :class:`ManualSimulation` keeps every game rule and replaces only the source of the
@@ -450,10 +451,12 @@ def _write(path: Path, document: Mapping[str, Any]) -> None:
     path.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def _random_fixture(seed: int, seconds: float, tables: Tables) -> Dict[str, Any]:
+def _random_fixture(
+    seed: int, seconds: float, tables: Tables, queue: bool = True
+) -> Dict[str, Any]:
     """Random trace `seed`; every other one has an outage and a range loss in it."""
     config = FightConfig(seconds=seconds, seed=seed, ping_ms=float((seed % 3) * 40))
-    options: Dict[str, Any] = {"queue": seed % 4 != 0}
+    options: Dict[str, Any] = {"queue": queue and seed % 4 != 0}
     if seed % 2 == 0:
         third = seconds / 3.0
         config = replace(config, downtime=(DowntimeWindow(third, third + 6.0),))
@@ -462,29 +465,50 @@ def _random_fixture(seed: int, seconds: float, tables: Tables) -> Dict[str, Any]
     return fight.fixture(f"random-{seed:04d}")
 
 
+def _engine_fixture(
+    seed: int, seconds: float, tables: Tables, queue: bool = True
+) -> Dict[str, Any]:
+    """The Lua engine's own rotation: long, sensible play that random mashing never reaches.
+
+    Without a queue each weaponskill is pressed at the moment it fired instead of the
+    moment the engine asked for it.
+    """
+    config = FightConfig(seconds=seconds, seed=seed)
+    reference, presses = record_presses(config, tables)
+    if not queue:
+        presses = [Press(int(round(cast.t_s * US)), cast.key) for cast in reference.casts]
+    fight = run_presses(config, presses, tables, queue=queue)
+    return fight.fixture(f"engine-{seed:04d}")
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Command line entry point. Exit codes: 0 ok, 2 bad input."""
     parser = argparse.ArgumentParser(prog="python -m sim.manual", description=__doc__.split("\n")[0])
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--trace", type=Path, help="resolve the presses in this JSON trace")
     source.add_argument("--random", type=int, metavar="N", help="write N random fixtures")
+    source.add_argument("--engine", type=int, metavar="N", help="write N engine-driven fixtures")
     parser.add_argument("--json", type=Path, help="with --trace: write the fixture here")
-    parser.add_argument("--out", type=Path, help="with --random: the output directory")
-    parser.add_argument("--seconds", type=float, default=90.0, help="length of a random fight")
-    parser.add_argument("--seed", type=int, default=1, help="first seed of --random")
+    parser.add_argument("--out", type=Path, help="the directory for generated fixtures")
+    parser.add_argument("--seconds", type=float, default=90.0, help="length of a generated fight")
+    parser.add_argument("--seed", type=int, default=1, help="first seed of a generated set")
+    parser.add_argument("--no-queue", action="store_true",
+                        help="generated fights refuse a weaponskill pressed early")
     args = parser.parse_args(argv)
 
     try:
         tables = Tables.load()
-        if args.random is not None:
+        if args.trace is None:
+            build = _random_fixture if args.random is not None else _engine_fixture
+            count = args.random if args.random is not None else args.engine
             if args.out is None:
-                raise SimConfigError("--random needs --out DIRECTORY")
-            if args.random < 1 or args.seconds < 30:
-                raise SimConfigError("--random needs N >= 1 and --seconds >= 30")
-            for seed in range(args.seed, args.seed + args.random):
-                document = _random_fixture(seed, args.seconds, tables)
+                raise SimConfigError("generated fixtures need --out DIRECTORY")
+            if count < 1 or args.seconds < 30:
+                raise SimConfigError("generated fixtures need N >= 1 and --seconds >= 30")
+            for seed in range(args.seed, args.seed + count):
+                document = build(seed, args.seconds, tables, not args.no_queue)
                 _write(args.out / f"{document['name']}.json", document)
-            print(f"wrote {args.random} fixtures to {args.out}")
+            print(f"wrote {count} fixtures to {args.out}")
             return 0
         raw = json.loads(args.trace.read_text(encoding="utf-8"))
         config, presses, options = load_trace(raw)
