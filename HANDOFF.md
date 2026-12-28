@@ -829,3 +829,10 @@ The Bard engine changed, so the sha256 pins in `tests/test_integration.py` were 
 
 Unverified live: the `myparty` filter and `entity.job` on party members, status 1824's `ownerid`, and whether Ending (18073) is the id the client wants while partnered.
 
+## Manual input for the simulator (2026-12-28)
+
+`sim/manual.py` resolves a person's presses with `sim/core.py`'s rules and never starts the Lua engine. It is the reference side of the CielRaid trainer: the trainer's C# Bard model replays the fixtures it writes. Nothing under `CielBard/`, `CielMachinist/` or `CielDancer/` changed, and `core.py` is untouched.
+
+Two behaviours of `core.py` are worth knowing before reusing it any other way. Haste is refreshed only in `_sync_client`, so a caller that skips the client mirror silently loses Army's Paeon's faster GCD. And the core trusts the engine on targets and codas: without the checks in `sim/manual.py` it will accept an attack while the target is gone and a Radiant Finale with no coda.
+
+An early weaponskill is committed the moment it is pressed, and everything is locked until it fires. That is right for an engine that asks at most 0.5 s ahead, but it has not been checked against how the client treats a person weaving after an early press. The trainer therefore does its own queueing and compares with `queue: false`.
