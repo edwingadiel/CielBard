@@ -177,7 +177,6 @@ class ManualSimulation(Simulation):
         outcome = self._judge(press)
         # With no damage delay the action lands at this very microsecond.
         self.advance(press.t_us)
-        self._update_gcd()
         self.outcomes.append(outcome)
         self.states.append(self.state())
         return outcome
@@ -246,6 +245,7 @@ class ManualSimulation(Simulation):
     # ------------------------------------------------------------------
     def state(self) -> Dict[str, Any]:
         """The discrete state a port has to agree on, in integer microseconds."""
+        self._update_gcd()  # a stack gained since the last press already moves the recast
         t = self._us
         return {
             "tUs": t,

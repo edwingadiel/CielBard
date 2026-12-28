@@ -215,6 +215,13 @@ class TestFixtures(unittest.TestCase):
         self.assertTrue(rolls["repertoire"])
         self.assertTrue(all(0.0 <= roll < 1.0 for name in rolls for roll in rolls[name]))
 
+    def test_final_state_has_the_haste_of_the_final_stacks(self) -> None:
+        for seed in range(1, 6):
+            fight_ = run_presses(FightConfig(seconds=20.0, seed=seed), [at(0, "ArmysPaeon")], TABLES)
+            final = fight_.fixture()["final"]
+            self.assertGreater(final["paeonStacks"], 0)
+            self.assertEqual(final["gcdUs"], 2_500_000 - 100_000 * final["paeonStacks"])
+
     def test_first_tick_matches_the_fight(self) -> None:
         config = FightConfig(seconds=20.0, seed=9)
         document = run_presses(config, [at(0, "Stormbite")], TABLES).fixture()
